@@ -65,7 +65,8 @@ def build_simple_storage(entries, output_file, max_size):
         needed = 2 + path_len + 4 + content_len
         if offset + needed > max_size:
             print(f"  ERROR: Out of space at file: {path}")
-            break
+            print(f"  ERROR: image does not fit in {max_size} bytes - not writing {output_file}")
+            return False
         
         # Write path length (2 bytes)
         struct.pack_into('<H', image, offset, path_len)

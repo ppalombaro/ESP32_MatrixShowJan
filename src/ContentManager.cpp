@@ -819,7 +819,18 @@ std::vector<String> ContentManager::getExcludedKeys() const {
 }
 
 void ContentManager::setExcludedByIds(const String& csvIds) {
-    excludedKeys.clear();
+    // Themes are swapped per season, so only the items in the loaded image can be
+    // edited here. Keep exclusions for items that aren't loaded (e.g. Halloween
+    // toggles while a Christmas image is flashed) instead of forgetting them.
+    std::vector<String> kept;
+    for (const auto& k : excludedKeys) {
+        bool loaded = false;
+        for (const auto& item : contentRegistry) {
+            if (contentKey(item) == k) { loaded = true; break; }
+        }
+        if (!loaded) kept.push_back(k);
+    }
+    excludedKeys = kept;
     int start = 0;
     while (start < (int)csvIds.length()) {
         int comma = csvIds.indexOf(',', start);
@@ -933,7 +944,29 @@ void ContentManager::setRandomThemeFilter(const String& theme) {
 }
 
 String ContentManager::getRandomThemeFilter() const {
-    return randomThemeFilter;
+    // The saved filter can name a theme that isn't in the currently flashed image
+    // (themes are swapped per season). Treat that as ALL so random mode keeps
+    // playing; the saved value is kept and applies again when the theme returns.
+    // The filter is a comma-separated list of themes; only loaded ones count.
+    String out;
+    int start = 0;
+    while (start < (int)randomThemeFilter.length()) {
+        int comma = randomThemeFilter.indexOf(',', start);
+        if (comma < 0) comma = randomThemeFilter.length();
+        String tok = randomThemeFilter.substring(start, comma);
+        tok.trim();
+        for (const auto& t : discoveredThemes) {
+            if (t == tok) { if (out.length()) out += ","; out += tok; break; }
+        }
+        start = comma + 1;
+    }
+    return out;
+}
+
+bool ContentManager::themeInRandomFilter(const String& theme) const {
+    String f = getRandomThemeFilter();
+    if (f.length() == 0) return true;  // empty = all themes
+    return ("," + f + ",").indexOf("," + theme + ",") >= 0;
 }
 
 void ContentManager::loadRandomFromNVS() {
@@ -985,24 +1018,14 @@ void ContentManager::selectRandomContent() {
     // scenes randomize each matrix independently (duplicates allowed); every
     // other type is a single self-contained pick played as a whole, same as
     // it always has been.
-    std::vector<String> themes;
-    if (randomThemeFilter.length() > 0) {
-        themes.push_back(randomThemeFilter);
-    } else {
-        for (const auto& item : contentRegistry) {
-            if (!isEligible(item)) continue;
-            bool seen = false;
-            for (const auto& t : themes) { if (t == item.theme) { seen = true; break; } }
-            if (!seen) themes.push_back(item.theme);
-        }
-    }
-    if (themes.empty()) return;
-    String chosenTheme = themes[random(themes.size())];
-
+    // Pool = every eligible item in the selected themes (all themes when no
+    // filter). The theme is taken from the picked item, so a scene pair is
+    // drawn from that item's theme only.
     std::vector<ContentItem> themePool;
     for (const auto& item : contentRegistry) {
         if (!isEligible(item)) continue;
-        if (item.theme == chosenTheme) themePool.push_back(item);
+        if (!themeInRandomFilter(item.theme)) continue;
+        themePool.push_back(item);
     }
     if (themePool.empty()) return;
 
@@ -1028,12 +1051,14 @@ void ContentManager::selectRandomContent() {
     // gave a type's odds equal billing regardless of how many items it has
     // (e.g. 2 scroll messages vs. 20 scenes both at 1-in-3), which was
     // surfacing scrolls far more often than their actual share of content.
-    ContentType chosenType = freshPool[random(freshPool.size())].type;
+    const ContentItem& picked = freshPool[random(freshPool.size())];
+    ContentType chosenType = picked.type;
+    String chosenTheme = picked.theme;
 
     if (chosenType == CONTENT_SCENE) {
         std::vector<ContentItem> scenePool;
         for (const auto& item : freshPool) {
-            if (item.type == CONTENT_SCENE) scenePool.push_back(item);
+            if (item.type == CONTENT_SCENE && item.theme == chosenTheme) scenePool.push_back(item);
         }
 
         int idx0 = random(scenePool.size());
@@ -1060,14 +1085,11 @@ void ContentManager::selectRandomContent() {
 
     // Animation / scroll / countdown / procedural - single pick, plays as a
     // whole (its own timeline/logic already governs both matrices).
-    std::vector<ContentItem> typePool;
-    for (const auto& item : freshPool) {
-        if (item.type == chosenType) typePool.push_back(item);
-    }
-    int idx = random(typePool.size());
-    renderContent(typePool[idx].id);
-    Logger::instance().log("[ContentManager] Random (" + chosenTheme + "): " + typePool[idx].name);
-    recentPicks.push_back({typePool[idx].id});
+    uint16_t pickedId = picked.id;
+    String pickedName = picked.name;
+    renderContent(pickedId);
+    Logger::instance().log("[ContentManager] Random (" + chosenTheme + "): " + pickedName);
+    recentPicks.push_back({pickedId});
 }
 
 bool ContentManager::wasRecentlyShown(uint16_t id) const {

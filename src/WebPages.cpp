@@ -87,7 +87,7 @@ String WebPages::buildControlPage(ContentManager* content) {
     html += "<h2>Display Controls</h2>";
     html += "<div style='display:inline-block;margin:10px;'>";
     html += "<label style='display:block;color:#81C784;margin-bottom:8px;'>Brightness: <span id='brightnessValue'>--</span></label>";
-    html += "<input type='range' id='brightness' min='1' max='255' value='20' style='width:200px;' oninput='updateBrightness(this.value)'>";
+    html += "<input type='range' id='brightness' min='1' max='255' value='15' style='width:200px;' oninput='updateBrightness(this.value)' onchange='saveBrightness(this.value)'>";
     html += "</div>";
     html += "<br>";
     html += "<button class='control-btn danger-btn' onclick='clearDisplay()'>Clear Display</button>";
@@ -136,10 +136,13 @@ String WebPages::buildControlPage(ContentManager* content) {
     html += "function preview(id){fetch('/api/clear').then(()=>fetch('/api/render?id='+id));}";
     html += "function clearDisplay(){fetch('/api/clear');}";
     html += "function testPattern(){fetch('/api/test');}";
+    html += "var bT=0;";
     html += "function updateBrightness(val){";
     html += "  document.getElementById('brightnessValue').innerText=val;";
-    html += "  fetch('/api/brightness?value='+val);";
+    html += "  if(bT)return;";
+    html += "  bT=setTimeout(function(){bT=0;fetch('/api/brightness?live=1&value='+document.getElementById('brightness').value);},150);";
     html += "}";
+    html += "function saveBrightness(val){fetch('/api/brightness?value='+val);}";
     html += "function pollStatus(){";
     html += "  fetch('/api/status').then(r=>r.json()).then(s=>{";
     html += "    var t=document.getElementById('nowPlaying');";
@@ -194,18 +197,14 @@ String WebPages::buildSchedulePage(ContentManager* content) {
     html += "</div>";
     
     html += "<div class='form-group'>";
-    html += "<label>Theme Filter:</label>";
-    html += "<select id='themeFilter' onchange='setFilter()'>";
-    html += "<option value=''>ALL THEMES</option>";
-    
+    html += "<label>Themes (none checked = all):</label>";
     auto themes = content->getDiscoveredThemes();
     String currentFilter = content->getRandomThemeFilter();
     for (const auto& theme : themes) {
-        html += "<option value='" + theme + "'";
-        if (theme == currentFilter) html += " selected";
-        html += ">" + theme + "</option>";
+        bool on = currentFilter.length() > 0 && content->themeInRandomFilter(theme);
+        html += "<div class='checkbox-item'><input type='checkbox' class='themeSel' value='" + theme + "' id='th_" + theme + "'" + (on ? " checked" : "") + " onchange='setFilter()'>";
+        html += "<label for='th_" + theme + "'>" + theme + "</label></div>";
     }
-    html += "</select>";
     html += "</div>";
     html += "</div>";
     
@@ -250,8 +249,8 @@ String WebPages::buildSchedulePage(ContentManager* content) {
     html += "  fetch('/api/random/interval?ms='+ms);";
     html += "}";
     html += "function setFilter(){";
-    html += "  let theme=document.getElementById('themeFilter').value;";
-    html += "  fetch('/api/random/filter?theme='+theme);";
+    html += "  let sel=[];document.querySelectorAll('.themeSel:checked').forEach(function(c){sel.push(c.value);});";
+    html += "  fetch('/api/random/filter?theme='+encodeURIComponent(sel.join(',')));";
     html += "}";
     html += "function saveEligible(){";
     html += "  var ex=[];";

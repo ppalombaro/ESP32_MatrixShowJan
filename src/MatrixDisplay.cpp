@@ -98,6 +98,7 @@ CRGB MatrixDisplay::getPixel(int matrix, int x, int y) {
 
 void MatrixDisplay::setBrightness(uint8_t brightness) {
   FastLED.setBrightness(brightness);
+  FastLED.show();  // apply now - static scenes/scrolls don't re-show on their own
 }
 
 // V15.2.3-2026-01-04T15:00:00Z - Get matrix dimensions for auto-scaling/centering

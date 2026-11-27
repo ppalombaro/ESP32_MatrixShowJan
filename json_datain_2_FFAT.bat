@@ -26,6 +26,10 @@ set PYTHON=python
 REM Check for dry-run flag
 set DRYRUN=0
 if "%1"=="--dry-run" set DRYRUN=1
+REM Theme selection (USB flash of a themed image). Wireless: tools/FFAT/build_ffat.py --upload
+set SEL_ARGS=
+if "%1"=="--bundle" set SEL_ARGS=--bundle %2
+if "%1"=="--themes" set SEL_ARGS=--themes %2
 
 echo ========================================
 echo JSON to Custom Flash Storage
@@ -50,6 +54,19 @@ if not exist "%DATA_IN%" (
     echo IMPORTANT: Add your JSON files to data_in\ folder!
     pause
     goto :EOF
+)
+
+REM ============================
+REM THEMED IMAGE (--bundle / --themes)
+REM ============================
+if defined SEL_ARGS (
+    %PYTHON% "%PROJECT_TOOLS%\build_ffat.py" %SEL_ARGS% --out "%IMAGE_OUT%"
+    if errorlevel 1 (
+        echo ERROR: Themed image build failed
+        pause
+        goto :EOF
+    )
+    goto :FLASH
 )
 
 REM ============================
@@ -109,6 +126,7 @@ if not exist "%IMAGE_OUT%" (
 
 echo Image created successfully!
 
+:FLASH
 REM ============================
 REM FLASH IMAGE TO ESP32
 REM V16.4.2-2026-01-11T21:50:00Z - Call esptool.py with python

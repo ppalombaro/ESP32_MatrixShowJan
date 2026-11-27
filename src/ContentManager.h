@@ -82,7 +82,8 @@ public:
     void setRandomInterval(unsigned long intervalMs);
     unsigned long getRandomInterval() const;
     void setRandomThemeFilter(const String& theme);
-    String getRandomThemeFilter() const;
+    String getRandomThemeFilter() const;           // comma-separated themes, "" = all
+    bool themeInRandomFilter(const String& theme) const;
 
     // Eligible-content mask for random mode (V16.4.13)
     void setExcludedByIds(const String& csvIds);    // resolve ids -> stable keys, persist

@@ -310,15 +310,20 @@ void colorWave(MatrixDisplay* disp) {
             uint8_t pos = waveOffset + (m * COLS + x) * 4;
             // Three 85-wide bands: c1->c2->c3->c1, blended smoothly across each band.
             CRGB c;
-            if (pos < 85) {
+            if (themeManager.getCurrentTheme() == THEME_CHRISTMAS) {
+                // Christmas: plain red and green bars that fade up and down with dark
+                // gaps between them (no yellow/brown blend), peak capped at 200. Far
+                // less lit area and no white-ish blends, so a much lighter power draw.
+                uint8_t p = pos & 127;                       // position within a 128-wide bar
+                uint8_t tri = (p < 64) ? p * 4 : (127 - p) * 4;  // 0..252..0
+                c = (pos < 128) ? CRGB(200, 0, 0) : CRGB(0, 150, 0);
+                c.nscale8(tri);
+            } else if (pos < 85) {
                 c = blend(c1, c2, pos * 3);
             } else if (pos < 170) {
                 c = blend(c2, c3, (pos - 85) * 3);
             } else {
                 c = blend(c3, c1, (pos - 170) * 3);
-            }
-            if (themeManager.getCurrentTheme() == THEME_CHRISTMAS) {
-                c.nscale8(230); // V16.4.14 - Christmas color wave dimmed 10%
             }
             // V16.4.15 - Power: light only every other LED instead of the full
             // column. Even columns light even rows, odd columns light odd rows,

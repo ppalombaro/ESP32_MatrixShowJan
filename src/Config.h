@@ -87,7 +87,7 @@
 // ================= FASTLED SETTINGS ====================
 #define COLOR_ORDER RGB
 #define LED_TYPE    WS2811
-#define DEFAULT_BRIGHTNESS 20
+#define DEFAULT_BRIGHTNESS 15
 
 // ================= DISPLAY TIMING ======================
 #define STATIC_SCENE_INTERVAL 5000

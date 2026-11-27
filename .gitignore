@@ -21,3 +21,5 @@ src/Secrets.h
 # data_min/ is a dead V15-era folder — do not recreate.
 /data/
 /data_min/
+# Staged per-bundle FFAT images/manifests (tools/FFAT/build_ffat.py)
+/builds/

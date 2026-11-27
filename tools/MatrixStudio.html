@@ -109,6 +109,11 @@
     <h3>Flash-budget check <span class="hint">(mirrors tools/FFAT/minify_json.py &mdash; 917,504 B partition)</span></h3>
     <div class="bar"><i id="budgetBar" style="width:0"></i></div>
     <p id="budgetTxt" class="hint">load content to estimate</p>
+    <div class="ctl" style="margin:6px 0">
+      <label>bundle <select id="bundleSel" onchange="applyBundle(this.value)"></select></label>
+      <span id="themePick"></span>
+    </div>
+    <p id="buildCmd" class="hint"></p>
     <button class="act ghost" onclick="verifyAll()">Verify all files</button>
     <div id="verifyAll" class="rep" style="margin-top:10px"></div>
   </div>
@@ -595,16 +600,52 @@ const pad=n=>(512-(n%512))%512;
 const minify=t=>{try{return JSON.stringify(JSON.parse(t));}catch(e){return t;}};
 
 /* ---------- budget & verify-all ---------- */
+// Keep in sync with tools/FFAT/bundles.json (a file:// page can't fetch it).
+const BUNDLES={
+  'halloween-thanksgiving':['halloween','thanksgiving'],
+  'thanksgiving-football-christmas':['thanksgiving','osu','christmas'],
+  'christmas-newyear':['christmas','newyear']};
+let pickedThemes=null; // null = not initialised; Set of themes once files load
+const themeOf=p=>{const s=p.split('/');return ['scenes','animations','countdown','scroll'].includes(s[0])&&s.length>=3?s[1]:null;};
+function allThemes(){return [...new Set(lib.files.map(f=>themeOf(f.path)).filter(t=>t&&t!=='test'))].sort();}
+function applyBundle(name){
+  if(BUNDLES[name]) pickedThemes=new Set(BUNDLES[name]);
+  else if(name==='*') pickedThemes=new Set(allThemes());
+  budget();
+}
+function togglePick(t,on){ if(on) pickedThemes.add(t); else pickedThemes.delete(t); budget(); }
+function renderPickers(){
+  const themes=allThemes();
+  if(pickedThemes===null||![...pickedThemes].every(t=>themes.includes(t))) pickedThemes=new Set(themes);
+  const sel=document.getElementById('bundleSel');
+  sel.innerHTML='<option value="">(custom)</option><option value="*">all themes</option>'+
+    Object.keys(BUNDLES).map(n=>`<option value="${n}">${n}</option>`).join('');
+  document.getElementById('themePick').innerHTML=themes.map(t=>
+    `<label style="margin-right:10px"><input type="checkbox" ${pickedThemes.has(t)?'checked':''} onchange="togglePick('${t}',this.checked)"> ${t}</label>`).join('');
+}
 function budget(){
+  // Same layout as tools/FFAT/build_simple_storage.py: the 512 B alignment is against
+  // the running offset, files in path order, only the picked themes (+ schedule.json/test).
+  const themes=allThemes();
+  if(pickedThemes===null||document.getElementById('themePick').children.length!==themes.length) renderPickers();
+  else document.querySelectorAll('#themePick input').forEach((cb,i)=>{cb.checked=pickedThemes.has(themes[i]);});
+  const files=lib.files.filter(f=>{const t=themeOf(f.path);return !t||t==='test'||pickedThemes.has(t);})
+    .sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
   let total=4;
-  for(const f of lib.files){
-    const c=f.bytes; total+= 2 + f.path.length + 4 + c + pad(2+f.path.length+4+c);
+  for(const f of files){
+    total+= 2 + new TextEncoder().encode(f.path).length + 4 + f.bytes;
+    total+= pad(total);
   }
+  const chosen=[...pickedThemes].sort();
+  const bundle=Object.keys(BUNDLES).find(n=>BUNDLES[n].slice().sort().join()===chosen.join());
+  document.getElementById('buildCmd').textContent= lib.files.length
+    ? 'python tools/FFAT/build_ffat.py '+(bundle?`--bundle ${bundle}`:`--themes ${chosen.join(',')}`)+' --upload 192.168.0.23'
+    : '';
   const pct=Math.min(100,total/PART_SIZE*100);
   document.getElementById('budgetBar').style.width=pct+'%';
   document.getElementById('budgetBar').style.background = pct>90?'var(--err)':pct>75?'var(--warn)':'var(--ok)';
   document.getElementById('budgetTxt').textContent=
-    `${total.toLocaleString()} B of ${PART_SIZE.toLocaleString()} B  (${pct.toFixed(1)}%)  across ${lib.files.length} files`;
+    `${total.toLocaleString()} B of ${PART_SIZE.toLocaleString()} B  (${pct.toFixed(1)}%)  across ${files.length} files`;
 }
 function verifyAll(){
   const host=document.getElementById('verifyAll'); if(!lib.files.length){host.textContent='';return;}

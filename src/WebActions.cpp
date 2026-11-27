@@ -168,8 +168,11 @@ void WebActions::attach() {
         if (v < 1) v = 1;
         if (v > 255) v = 255;
         if (display) display->setBrightness((uint8_t)v);
-        saveBrightness((uint8_t)v);
-        Logger::instance().log("[WebActions] Brightness set to " + String(v));
+        // live=1 (slider drag) applies without writing flash; the final value is saved without it
+        if (!server->hasArg("live")) {
+            saveBrightness((uint8_t)v);
+            Logger::instance().log("[WebActions] Brightness set to " + String(v));
+        }
         server->send(200, "text/plain", String(v));
     });
     server->on("/api/brightness/get", HTTP_GET, [this]() {
